@@ -1,0 +1,14 @@
+{
+  "name": "@theopificium/texo-migrate",
+  "version": "0.1.0",
+  "description": "Migrate legacy React Native library imports to Texo",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "texo-migrate": "./codemod.mjs"
+  },
+  "files": ["codemod.mjs", "mapping.json"],
+  "engines": { "node": ">=22.13.0" },
+  "dependencies": { "typescript": "5.9.3" },
+  "publishConfig": { "access": "public" }
+}
