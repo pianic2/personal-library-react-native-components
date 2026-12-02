@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Rewrites module specifiers from a legacy package name to a target name (and its subpaths 1:1).
 // Uses the TypeScript parser only; no other runtime dependency.
-// Usage: node tools/codemod/codemod.mjs [--write] [--check] [--mapping <file>] <file-or-dir>...
+// Usage: node tools/codemod/codemod.mjs [--dry-run | --write | --check] [--mapping <file>] <file-or-dir>...
 //   default is a dry run; --write rewrites files in place; --check exits 1 if any file would change.
 // Exit codes: 0 ok, 1 --check found changes or a file could not be parsed/read, 2 usage or mapping error.
-import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -116,18 +116,21 @@ export function run({ paths, write = false, mapping }) {
 }
 
 function main(argv) {
-  const opts = { write: false, check: false, mappingFile: undefined, paths: [] };
+  const opts = { write: false, check: false, dryRun: false, mappingFile: undefined, paths: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--write') opts.write = true;
     else if (arg === '--check') opts.check = true;
+    else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--mapping') {
       opts.mappingFile = argv[++i];
       if (!opts.mappingFile) throw new UsageError('--mapping needs a file');
     } else if (arg.startsWith('--')) throw new UsageError(`unknown argument: ${arg}`);
     else opts.paths.push(arg);
   }
-  if (opts.write && opts.check) throw new UsageError('--write and --check are mutually exclusive');
+  if (Number(opts.write) + Number(opts.check) + Number(opts.dryRun) > 1) {
+    throw new UsageError('--dry-run, --write and --check are mutually exclusive');
+  }
   if (opts.paths.length === 0) throw new UsageError('no file or directory given');
   const report = run({ paths: opts.paths, write: opts.write, mapping: loadMapping(opts.mappingFile) });
   const cwd = process.cwd();
@@ -139,7 +142,17 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isEntryPoint(path) {
+  if (!path) return false;
+  try {
+    return realpathSync(path) === realpathSync(fileURLToPath(import.meta.url));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+if (isEntryPoint(process.argv[1])) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {

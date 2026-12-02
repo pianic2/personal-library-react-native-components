@@ -1,7 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'codemod.mjs');
 const casesDir = join(here, 'fixtures', 'cases');
 const mapping = loadMapping();
+const finalTarget = '@theopificium/texo';
+const readFixture = (file) => readFileSync(file, 'utf8').replaceAll('@texo-placeholder/ui', finalTarget);
 const dirs = [];
 
 afterEach(() => {
@@ -31,7 +33,7 @@ const inputs = readdirSync(casesDir).filter((f) => f.includes('.input.')).sort()
 
 function stage() {
   const dir = temp();
-  for (const f of inputs) cpSync(join(casesDir, f), join(dir, f.replace('.input.', '.')));
+  for (const f of inputs) writeFileSync(join(dir, f.replace('.input.', '.')), readFixture(join(casesDir, f)));
   return dir;
 }
 
@@ -43,8 +45,8 @@ describe('PLRNUI-265 codemod fixtures', () => {
 
   for (const f of inputs) {
     it(`rewrites ${f} exactly as expected`, () => {
-      const source = readFileSync(join(casesDir, f), 'utf8');
-      const expected = readFileSync(join(casesDir, f.replace('.input.', '.expected.')), 'utf8');
+      const source = readFixture(join(casesDir, f));
+      const expected = readFixture(join(casesDir, f.replace('.input.', '.expected.')));
       assert.equal(transform(source, f, mapping).text, expected);
     });
   }
@@ -52,7 +54,7 @@ describe('PLRNUI-265 codemod fixtures', () => {
   it('dry run reports changes and leaves every file untouched', () => {
     const dir = stage();
     const before = inputs.map((f) => readFileSync(join(dir, f.replace('.input.', '.')), 'utf8'));
-    const out = cli([dir]);
+    const out = cli(['--dry-run', dir]);
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stdout, /would rewrite/);
     assert.match(out.stdout, /\(dry run\)/);
@@ -64,7 +66,7 @@ describe('PLRNUI-265 codemod fixtures', () => {
     const first = cli(['--write', dir]);
     assert.equal(first.status, 0, first.stderr);
     for (const f of inputs) {
-      assert.equal(readFileSync(join(dir, f.replace('.input.', '.')), 'utf8'), readFileSync(join(casesDir, f.replace('.input.', '.expected.')), 'utf8'), f);
+      assert.equal(readFileSync(join(dir, f.replace('.input.', '.')), 'utf8'), readFixture(join(casesDir, f.replace('.input.', '.expected.'))), f);
     }
     const git = (...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: dir, encoding: 'utf8' });
     assert.equal(git('init', '-q').status, 0);
@@ -115,7 +117,7 @@ describe('PLRNUI-265 codemod fails closed', () => {
     assert.equal(out.status, 1);
     assert.match(out.stderr, /bad\.ts: syntax error/);
     assert.equal(readFileSync(join(dir, 'bad.ts'), 'utf8'), bad);
-    assert.match(readFileSync(join(dir, 'good.ts'), 'utf8'), /@texo-placeholder\/ui/);
+    assert.equal(readFileSync(join(dir, 'good.ts'), 'utf8'), `import { Button } from "${finalTarget}";\n`);
   });
 
   it('exits 2 on usage errors', () => {
@@ -123,6 +125,8 @@ describe('PLRNUI-265 codemod fails closed', () => {
     assert.equal(cli([]).status, 2);
     assert.equal(cli(['--bogus', dir]).status, 2);
     assert.equal(cli(['--write', '--check', dir]).status, 2);
+    assert.equal(cli(['--dry-run', '--write', dir]).status, 2);
+    assert.equal(cli(['--dry-run', '--check', dir]).status, 2);
     assert.equal(cli(['--mapping']).status, 2);
     assert.equal(cli(['--mapping', join(dir, 'missing.json'), dir]).status, 2);
   });
@@ -150,9 +154,11 @@ describe('PLRNUI-265 codemod fails closed', () => {
     }
   });
 
-  it('the default mapping is a placeholder target and does not rename the real package', () => {
+  it('the default mapping uses the final Texo name and never rewrites it back', () => {
     const pkg = JSON.parse(readFileSync(join(here, '..', '..', 'package.json'), 'utf8'));
     assert.equal(mapping.from, pkg.name);
-    assert.notEqual(mapping.to, pkg.name);
+    assert.equal(mapping.to, finalTarget);
+    const canonical = `import { Button } from "${finalTarget}";\n`;
+    assert.deepEqual(transform(canonical, 'x.ts', mapping), { text: canonical, count: 0 });
   });
 });
