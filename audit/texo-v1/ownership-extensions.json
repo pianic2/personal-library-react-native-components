@@ -1,6 +1,11 @@
 {
  "$comment": "PO-approved ownership additions (PLRNUI-460, decisions of 2026-10-17). Keyed by Jira key. 'tickets': tickets absent from the generated backlog. 'extra': additional exact paths for a backlog ticket (shared wiring required by the repository gates; generated files are regenerated, never hand-edited). Remove an entry when its ticket is merged. See docs/policies/branching.md.",
  "tickets": {
+  "PLRNUI-484": {
+   "filesTouched": [
+    "package-lock.json"
+   ]
+  },
   "PLRNUI-460": {
    "filesTouched": [
     "scripts/check-ownership.mjs",
