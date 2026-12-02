@@ -80,6 +80,12 @@
   }
  },
  "extra": {
+  "PLRNUI-267": [
+   "tools/codemod/LICENSE",
+   "tools/codemod/codemod.mjs",
+   "tools/codemod/codemod.test.mjs",
+   "tools/codemod/package.json"
+  ],
   "PLRNUI-229": [
    "ai/manifests/props.json",
    "audit/api/public-root-api.snapshot",
